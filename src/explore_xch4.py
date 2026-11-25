@@ -164,9 +164,8 @@ def plot_anomaly(grid: np.ndarray, bbox: tuple, path: Path, places: dict | None 
     ax.tick_params(colors=MUTED, labelcolor=MUTED)
     for spine in ax.spines.values():
         spine.set_color("#c3c2b7")
-    ax.set_title(
-        f"Mean XCH4 anomaly, {START[:7]} to {END[:7]} (hatched = no data)", loc="left", color=INK, fontsize=11
-    )
+    period = f"{START[:7]} to {month_starts(START, END)[-1][:7]}"  # END is exclusive
+    ax.set_title(f"Mean XCH4 anomaly, {period} (hatched = no data)", loc="left", color=INK, fontsize=11)
     fig.savefig(path, dpi=150)
 
 
