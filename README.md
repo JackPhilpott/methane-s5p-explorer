@@ -3,11 +3,11 @@
 [![CI](https://github.com/JackPhilpott/methane-s5p-explorer/actions/workflows/ci.yml/badge.svg)](https://github.com/JackPhilpott/methane-s5p-explorer/actions/workflows/ci.yml)
 
 A small exploration of Sentinel-5P TROPOMI methane (XCH4) over western Turkmenistan, using the
-Google Earth Engine Python API. The Caspian coast of Turkmenistan is one of the largest methane
-hotspots in the world. TROPOMI has detected strong methane enhancements there, and
-higher-resolution satellites have traced them to individual sources in oil fields, most of them
-flares venting gas instead of burning it
-([Irakulis-Loitxate et al., 2022](https://doi.org/10.1021/acs.est.1c04873)).
+Google Earth Engine Python API. The west coast of Turkmenistan, on the Caspian Sea, is one of the
+largest methane hotspots in the world. TROPOMI has detected strong methane enhancements along it,
+and a survey with three complementary satellite data sets found that the large point sources there
+are all linked to extraction fields mainly dedicated to crude oil production, most of them inactive
+flares venting gas ([Irakulis-Loitxate et al., 2022](https://doi.org/10.1021/acs.est.1c04873)).
 
 The script writes two figures and a CSV to `outputs/`: a map of the three-year mean XCH4 relative
 to the regional median, a chart of the monthly regional mean, and the monthly values behind that
@@ -18,8 +18,8 @@ It is an exploration, not an emissions analysis. The [Limitations](#limitations)
 ## What the first run shows
 
 These come from one run of the script on 25 November 2026, covering January 2023 to December 2025.
-Cells with fewer than 25% of the median cell's valid retrievals are left out of both figures, and
-are hatched on the map.
+Cells with fewer than 25% of the median cell's valid retrievals are left out of both figures: they
+are hatched on the map, and the monthly series averages only the cells kept on the map.
 
 ![Map of the 2023-2025 mean XCH4 over western Turkmenistan, as the difference from the regional median](outputs/xch4_anomaly.png)
 
@@ -30,8 +30,9 @@ are hatched on the map.
 The strongest XCH4 column enhancement relative to the regional median (1938.3 ppb) lies in a band
 along the Caspian coastal plain, from south-east of Turkmenbashi to the southern edge of the box,
 and reaches +52.2 ppb. It is consistent with oil and gas production areas: Irakulis-Loitxate et
-al. (2022) found the strongest TROPOMI enhancements on this coast and traced them to sources in its
-oil fields. The monthly regional mean ranged from 1908.4 ppb (February 2023) to 1968.1 ppb
+al. (2022) found that the strongest TROPOMI enhancements on this coast coincide with the highest
+density of point sources in their high-resolution survey, and that all of those sources are linked
+to extraction fields mainly dedicated to crude oil production. The monthly regional mean ranged from 1908.4 ppb (February 2023) to 1968.1 ppb
 (August 2025), and the annual mean, with all 12 months in each year, rose from 1922.9 ppb in 2023
 to 1939.9 ppb in 2024 and 1946.5 ppb in 2025.
 
@@ -44,8 +45,8 @@ Reading the figures:
   retrievals over the three years, a quarter of the median cell's 369. A separate check against the
   MODIS land/water mask found that 1,038 of them are water cells over the Caspian Sea, where the
   few retrievals scattered far from the land values (water cells had a median of 13 retrievals,
-  against 407 over land). Compared with an earlier run without the mask, the monthly means changed
-  by -1.6 to +6.3 ppb.
+  against 407 over land). The monthly series leaves out the same cells. Compared with an earlier
+  run without the mask, the monthly means changed by -1.6 to +6.3 ppb.
 - **The colour scale stops at ±20 ppb.** The arrow at the top of the colour bar marks cells beyond
   it, up to +52.2 ppb. No kept cell is below -20 ppb.
 - **The rise between years is not a trend estimate.** Each year has all 12 months, so the annual
