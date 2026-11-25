@@ -4,12 +4,14 @@ Usage:
     EE_PROJECT=<your-cloud-project-id> python src/explore_xch4.py
 
 Writes to outputs/:
-    xch4_anomaly.png   mean XCH4 over the period, as a difference from the regional median
-    xch4_monthly.csv   monthly regional mean XCH4 and how many valid retrievals went into it
+    xch4_anomaly.png   mean XCH4 over the period, as a difference from the regional median,
+                       leaving out cells with too few valid retrievals (MIN_RETRIEVAL_FRACTION)
+    xch4_monthly.csv   monthly regional mean XCH4 over the same cells, and how many valid
+                       retrievals went into it
     xch4_monthly.png   time-series chart of the CSV
 
-The Earth Engine calls live in main() and the two fetch_* functions. Everything else is
-plain Python so it can be unit-tested without an Earth Engine account.
+The Earth Engine calls live in main(), the two fetch_* functions and their helpers. Everything
+else is plain Python so it can be unit-tested without an Earth Engine account.
 """
 
 import os
@@ -28,8 +30,8 @@ BBOX = (52.5, 37.5, 55.5, 40.5)  # west, south, east, north: western Turkmenista
 START, END = "2023-01-01", "2026-01-01"  # END is exclusive
 COLLECTION = "COPERNICUS/S5P/OFFL/L3_CH4"
 BAND = "CH4_column_volume_mixing_ratio_dry_air_bias_corrected"  # ppb, corrected for surface albedo
-SCALE = 7000  # metres, close to TROPOMI's native resolution
 GRID_STEP = 0.05  # degrees, ~4-5.5 km here: the map grid, no finer than the data supports
+MIN_RETRIEVAL_FRACTION = 0.25  # drop cells with fewer valid retrievals than this share of the median
 MAP_LIMIT = 20  # ppb, colour scale runs from -MAP_LIMIT to +MAP_LIMIT
 NO_DATA = -9999
 OUT_DIR = Path("outputs")
@@ -56,18 +58,46 @@ def anomaly(values) -> np.ndarray:
     return values - np.nanmedian(values)
 
 
-def build_dataframe(features: list[dict]) -> pd.DataFrame:
-    """Turn the monthly features from Earth Engine into a dataframe sorted by month.
+def retrieval_threshold(counts, fraction: float) -> float:
+    """Fewest valid retrievals a cell needs to be kept: fraction of the median over all cells."""
+    return fraction * float(np.median(counts))
 
-    A month with no valid retrievals comes back without an XCH4 value. It is kept as NaN
+
+def mask_sparse(values, counts, threshold: float) -> np.ndarray:
+    """Set cells with fewer than threshold valid retrievals to NaN, so they are left out."""
+    values = np.array(values, dtype=float)
+    values[np.asarray(counts) < threshold] = np.nan
+    return values
+
+
+def monthly_series(months: list[str], means, counts, keep) -> pd.DataFrame:
+    """Regional mean XCH4 and mean valid retrievals per cell for each month, over the kept cells.
+
+    means and counts are (month, row, column) grids, NaN where a month had no valid retrievals;
+    keep is a (row, column) boolean grid. A month with no data in the kept cells is kept as NaN
     rather than dropped, so the gap stays visible in the CSV and the chart.
     """
-    rows = [f["properties"] for f in features]
-    df = pd.DataFrame(rows, columns=["month", "xch4_ppb", "obs_per_pixel"])
-    df["month"] = pd.to_datetime(df["month"]).dt.strftime("%Y-%m")
-    df["xch4_ppb"] = pd.to_numeric(df["xch4_ppb"]).round(2)
-    df["obs_per_pixel"] = pd.to_numeric(df["obs_per_pixel"]).fillna(0).round(2)
-    return df.sort_values("month").reset_index(drop=True)
+    rows = []
+    for month, mean, count in zip(months, np.asarray(means), np.asarray(counts), strict=True):
+        values = mean[keep]
+        values = values[np.isfinite(values)]
+        rows.append(
+            {
+                "month": month[:7],
+                "xch4_ppb": round(float(values.mean()), 2) if values.size else np.nan,
+                "obs_per_pixel": round(float(count[keep].mean()), 2),
+            }
+        )
+    return pd.DataFrame(rows, columns=["month", "xch4_ppb", "obs_per_pixel"])
+
+
+def annual_summary(df: pd.DataFrame) -> pd.DataFrame:
+    """Mean of the monthly values for each year, with the number of months that had data."""
+    years = df["month"].str[:4].rename("year")
+    out = df.groupby(years)["xch4_ppb"].agg(["mean", "count"]).reset_index()
+    out.columns = ["year", "xch4_ppb", "months"]
+    out["xch4_ppb"] = out["xch4_ppb"].round(1)
+    return out
 
 
 def _style(ax) -> None:
@@ -165,15 +195,27 @@ def plot_anomaly(grid: np.ndarray, bbox: tuple, path: Path, places: dict | None 
     for spine in ax.spines.values():
         spine.set_color("#c3c2b7")
     period = f"{START[:7]} to {month_starts(START, END)[-1][:7]}"  # END is exclusive
-    ax.set_title(f"Mean XCH4 anomaly, {period} (hatched = no data)", loc="left", color=INK, fontsize=11)
+    ax.set_title(
+        f"Mean XCH4 anomaly, {period} (hatched = no or sparse data)", loc="left", color=INK, fontsize=11
+    )
     fig.savefig(path, dpi=150)
 
 
 # --- Earth Engine -----------------------------------------------------------------------
 
 
-def fetch_mean_grid(col: ee.ImageCollection, bbox: tuple, step: float) -> np.ndarray:
-    """Mean XCH4 over the whole collection, sampled onto a regular lon/lat grid."""
+def _mean_and_count(col: ee.ImageCollection, suffix: str = "") -> ee.Image:
+    """Two bands: mean XCH4 (NO_DATA where there is none) and the number of valid retrievals."""
+    # A fully masked placeholder keeps the collection from being empty, so both bands always exist
+    placeholder = ee.Image.constant(0).toFloat().rename(BAND).updateMask(0)
+    col = col.merge(ee.ImageCollection([placeholder]))
+    mean = col.mean().unmask(NO_DATA).toDouble().rename(f"mean{suffix}")
+    count = col.count().unmask(0).toDouble().rename(f"count{suffix}")
+    return mean.addBands(count)
+
+
+def _compute_grid(image: ee.Image, bbox: tuple, step: float) -> np.ndarray:
+    """Sample an image onto a regular lon/lat grid over bbox, as a structured array of bands."""
     west, south, east, north = bbox
     grid = {
         "dimensions": {"width": round((east - west) / step), "height": round((north - south) / step)},
@@ -187,29 +229,33 @@ def fetch_mean_grid(col: ee.ImageCollection, bbox: tuple, step: float) -> np.nda
         },
         "crsCode": "EPSG:4326",
     }
-    pixels = ee.data.computePixels(
-        {
-            "expression": col.mean().unmask(NO_DATA),
-            "fileFormat": "NUMPY_NDARRAY",
-            "grid": grid,
-        }
-    )
-    values = pixels[BAND].astype(float)
+    return ee.data.computePixels({"expression": image, "fileFormat": "NUMPY_NDARRAY", "grid": grid})
+
+
+def _no_data_to_nan(values: np.ndarray) -> np.ndarray:
+    values = values.astype(float)
     values[values == NO_DATA] = np.nan
     return values
 
 
-def fetch_monthly(col: ee.ImageCollection, region: ee.Geometry, months: list[str]) -> list[dict]:
-    """Regional mean XCH4 and mean valid retrievals per pixel, for each month."""
+def fetch_grids(col: ee.ImageCollection, bbox: tuple, step: float) -> tuple[np.ndarray, np.ndarray]:
+    """Mean XCH4 and the number of valid retrievals over the whole collection, on the map grid."""
+    pixels = _compute_grid(_mean_and_count(col), bbox, step)
+    return _no_data_to_nan(pixels["mean"]), pixels["count"].astype(float)
 
-    def monthly(m):
+
+def fetch_monthly_grids(
+    col: ee.ImageCollection, bbox: tuple, step: float, months: list[str]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Mean XCH4 and the number of valid retrievals for each month, as (month, row, column) grids."""
+    bands = []
+    for i, m in enumerate(months):
         start = ee.Date(m)
-        month_col = col.filterDate(start, start.advance(1, "month"))
-        mean = month_col.mean().reduceRegion(ee.Reducer.mean(), region, SCALE, maxPixels=1e9)
-        count = month_col.count().unmask(0).reduceRegion(ee.Reducer.mean(), region, SCALE, maxPixels=1e9)
-        return ee.Feature(None, {"month": m, "xch4_ppb": mean.get(BAND), "obs_per_pixel": count.get(BAND)})
-
-    return ee.FeatureCollection(ee.List(months).map(monthly)).getInfo()["features"]
+        bands.append(_mean_and_count(col.filterDate(start, start.advance(1, "month")), f"_{i}"))
+    pixels = _compute_grid(ee.Image.cat(bands), bbox, step)  # one request for every month
+    means = np.stack([_no_data_to_nan(pixels[f"mean_{i}"]) for i in range(len(months))])
+    counts = np.stack([pixels[f"count_{i}"].astype(float) for i in range(len(months))])
+    return means, counts
 
 
 def main() -> None:
@@ -222,15 +268,26 @@ def main() -> None:
     col = ee.ImageCollection(COLLECTION).select(BAND).filterDate(START, END).filterBounds(region)
     OUT_DIR.mkdir(exist_ok=True)
 
-    # 1. Mean XCH4 map as an anomaly against the regional median
-    grid = anomaly(fetch_mean_grid(col, BBOX, GRID_STEP))
+    # 1. Mean XCH4 map as an anomaly against the regional median, leaving out sparsely sampled cells
+    mean, counts = fetch_grids(col, BBOX, GRID_STEP)
+    threshold = retrieval_threshold(counts, MIN_RETRIEVAL_FRACTION)
+    kept = mask_sparse(mean, counts, threshold)
+    grid = anomaly(kept)
     plot_anomaly(grid, BBOX, OUT_DIR / "xch4_anomaly.png", PLACES)
+    print(
+        f"Left out {int((counts < threshold).sum())} of {counts.size} cells with fewer than "
+        f"{threshold:.1f} valid retrievals ({MIN_RETRIEVAL_FRACTION:.0%} of the median cell, "
+        f"{np.median(counts):.0f}).\nRegional median of the rest {np.nanmedian(kept):.1f} ppb; "
+        f"anomaly {np.nanmin(grid):+.1f} to {np.nanmax(grid):+.1f} ppb."
+    )
 
-    # 2. Monthly regional mean time series
-    df = build_dataframe(fetch_monthly(col, region, month_starts(START, END)))
+    # 2. Monthly regional mean time series over the same cells as the map
+    months = month_starts(START, END)
+    monthly_means, monthly_counts = fetch_monthly_grids(col, BBOX, GRID_STEP, months)
+    df = monthly_series(months, monthly_means, monthly_counts, counts >= threshold)
     df.to_csv(OUT_DIR / "xch4_monthly.csv", index=False)
     plot_monthly(df, OUT_DIR / "xch4_monthly.png")
-    print(df.tail())
+    print(annual_summary(df).to_string(index=False))
 
 
 if __name__ == "__main__":

@@ -4,17 +4,21 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from explore_xch4 import anomaly, build_dataframe, month_starts, plot_anomaly, plot_monthly
+from explore_xch4 import (
+    annual_summary,
+    anomaly,
+    mask_sparse,
+    month_starts,
+    monthly_series,
+    plot_anomaly,
+    plot_monthly,
+    retrieval_threshold,
+)
 
 
-def feature(month, xch4=None, obs=None):
-    """A feature shaped like Earth Engine's getInfo() output. Null properties are omitted."""
-    props = {"month": month}
-    if xch4 is not None:
-        props["xch4_ppb"] = xch4
-    if obs is not None:
-        props["obs_per_pixel"] = obs
-    return {"type": "Feature", "geometry": None, "id": month, "properties": props}
+def frame(rows):
+    """A monthly dataframe like the one monthly_series returns: (month, xch4_ppb, obs_per_pixel)."""
+    return pd.DataFrame(rows, columns=["month", "xch4_ppb", "obs_per_pixel"])
 
 
 # --- month_starts -----------------------------------------------------------------------
@@ -69,51 +73,95 @@ def test_anomaly_median_is_robust_to_one_extreme_pixel():
     assert anomaly(values)[0] == 0
 
 
-# --- build_dataframe --------------------------------------------------------------------
+# --- retrieval_threshold and mask_sparse ------------------------------------------------
 
 
-def test_build_dataframe_sorts_by_month():
-    df = build_dataframe(
-        [
-            feature("2023-03-01", 1925.0, 12),
-            feature("2023-01-01", 1920.0, 10),
-            feature("2023-02-01", 1922.5, 11),
-        ]
-    )
+def test_retrieval_threshold_is_a_share_of_the_median_count():
+    # Median of [0, 10, 400, 400, 420] is 400
+    assert retrieval_threshold([0, 10, 400, 400, 420], 0.25) == 100
+
+
+def test_mask_sparse_drops_cells_below_the_threshold():
+    values = np.array([[1900.0, 1910.0], [1920.0, 1930.0]])
+    counts = np.array([[400, 99], [100, 0]])
+    result = mask_sparse(values, counts, 100)
+    np.testing.assert_allclose(result, [[1900.0, np.nan], [1920.0, np.nan]])
+
+
+def test_mask_sparse_leaves_the_input_unchanged():
+    values = np.array([1900.0, 1910.0])
+    mask_sparse(values, [0, 400], 100)
+    assert np.isfinite(values).all()
+
+
+def test_masked_cells_do_not_shift_the_regional_median():
+    # Two sparse, artefact-like cells would pull the median down if they were kept
+    values = np.array([1940.0, 1950.0, 1960.0, 1800.0, 1810.0])
+    counts = np.array([400, 400, 400, 10, 12])
+    kept = mask_sparse(values, counts, retrieval_threshold(counts, 0.25))
+    np.testing.assert_allclose(anomaly(kept), [-10.0, 0.0, 10.0, np.nan, np.nan])
+
+
+# --- monthly_series -------------------------------------------------------------------
+
+KEEP = np.array([[True, True], [False, True]])  # the bottom-left cell is too sparse to use
+
+
+def test_monthly_series_averages_only_the_kept_cells():
+    means = [[[1900.0, 1910.0], [1700.0, np.nan]]]  # the 1700 artefact sits in the dropped cell
+    counts = [[[10, 12], [1, 0]]]
+    df = monthly_series(["2023-01-01"], means, counts, KEEP)
     assert list(df.columns) == ["month", "xch4_ppb", "obs_per_pixel"]
-    assert df["month"].tolist() == ["2023-01", "2023-02", "2023-03"]
-    assert df["xch4_ppb"].tolist() == [1920.0, 1922.5, 1925.0]
+    assert df.loc[0, "month"] == "2023-01"
+    assert df.loc[0, "xch4_ppb"] == 1905.0
+    assert df.loc[0, "obs_per_pixel"] == round((10 + 12 + 0) / 3, 2)
 
 
-def test_build_dataframe_keeps_months_without_data_as_gaps():
-    df = build_dataframe(
-        [
-            feature("2023-01-01", 1920.0, 10),
-            feature("2023-02-01", obs=0),  # fully cloudy month: Earth Engine returns no mean
-        ]
-    )
-    assert len(df) == 2
+def test_monthly_series_keeps_months_without_data_as_gaps():
+    means = [[[1920.0, 1920.0], [1920.0, 1920.0]], [[np.nan, np.nan], [1800.0, np.nan]]]
+    counts = [[[5, 5], [5, 5]], [[0, 0], [2, 0]]]  # month 2 is cloudy except in the dropped cell
+    df = monthly_series(["2023-01-01", "2023-02-01"], means, counts, KEEP)
+    assert df["month"].tolist() == ["2023-01", "2023-02"]
     assert pd.isna(df.loc[1, "xch4_ppb"])
     assert df.loc[1, "obs_per_pixel"] == 0
 
 
-def test_build_dataframe_rounds_values():
-    df = build_dataframe([feature("2023-01-01", 1920.123456, 10.987654)])
+def test_monthly_series_rounds_values():
+    means = [[[1920.123456, 1920.123456], [0.0, 1920.123456]]]
+    counts = [[[10, 11], [0, 12]]]
+    df = monthly_series(["2023-01-01"], means, counts, KEEP)
     assert df.loc[0, "xch4_ppb"] == 1920.12
-    assert df.loc[0, "obs_per_pixel"] == 10.99
+    assert df.loc[0, "obs_per_pixel"] == 11.0
+
+
+def test_monthly_series_needs_one_grid_per_month():
+    with pytest.raises(ValueError):
+        monthly_series(["2023-01-01", "2023-02-01"], [[[1.0]]], [[[1]]], np.array([[True]]))
+
+
+# --- annual_summary ---------------------------------------------------------------------
+
+
+def test_annual_summary_counts_the_months_behind_each_mean():
+    df = frame(
+        [
+            ("2023-11", 1920.0, 10),
+            ("2023-12", 1930.0, 10),
+            ("2024-01", 1940.0, 10),
+            ("2024-02", np.nan, 0),  # no data: not counted, not averaged
+        ]
+    )
+    summary = annual_summary(df)
+    assert summary["year"].tolist() == ["2023", "2024"]
+    assert summary["xch4_ppb"].tolist() == [1925.0, 1940.0]
+    assert summary["months"].tolist() == [2, 1]
 
 
 # --- plots ------------------------------------------------------------------------------
 
 
 def test_plot_monthly_writes_a_png(tmp_path):
-    df = build_dataframe(
-        [
-            feature("2023-01-01", 1920.0, 10),
-            feature("2023-02-01", obs=0),
-            feature("2023-03-01", 1925.0, 12),
-        ]
-    )
+    df = frame([("2023-01", 1920.0, 10), ("2023-02", np.nan, 0), ("2023-03", 1925.0, 12)])
     path = tmp_path / "monthly.png"
     plot_monthly(df, path)
     assert path.read_bytes().startswith(b"\x89PNG")
