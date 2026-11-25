@@ -32,9 +32,16 @@ along the Caspian coastal plain, from south-east of Turkmenbashi to the southern
 and reaches +52.2 ppb. It is consistent with oil and gas production areas: Irakulis-Loitxate et
 al. (2022) found that the strongest TROPOMI enhancements on this coast coincide with the highest
 density of point sources in their high-resolution survey, and that all of those sources are linked
-to extraction fields mainly dedicated to crude oil production. The monthly regional mean ranged from 1908.4 ppb (February 2023) to 1968.1 ppb
-(August 2025), and the annual mean, with all 12 months in each year, rose from 1922.9 ppb in 2023
-to 1939.9 ppb in 2024 and 1946.5 ppb in 2025.
+to extraction fields mainly dedicated to crude oil production. The monthly regional mean ranged
+from 1908.4 ppb (February 2023) to 1968.1 ppb (August 2025), and the annual mean, with all 12
+months in each year, rose from 1922.9 ppb in 2023 to 1939.9 ppb in 2024 and 1946.5 ppb in 2025.
+
+The anomaly falls with elevation across the 2,500 kept cells (SRTM; Spearman ρ = -0.81, Pearson
+r = -0.61), which mixes the shorter air column over high ground with the fact that the enhanced
+coastal plain is also the lowest ground. Comparing low land cells only, those below 100 m within
+50 km of the sea have a median anomaly of +10.6 ppb (median elevation -11 m), against -0.3 ppb for
+those below 100 m further inland (median elevation 31 m), so elevation alone does not explain the
+band.
 
 Reading the figures:
 
@@ -42,11 +49,16 @@ Reading the figures:
   than the regional median. It does not estimate emission rates or attribute the enhancement to
   any field or facility (see [Limitations](#limitations)).
 - **Sparsely sampled cells are left out.** 1,100 of the 3,600 cells had fewer than 92.2 valid
-  retrievals over the three years, a quarter of the median cell's 369. A separate check against the
-  MODIS land/water mask found that 1,038 of them are water cells over the Caspian Sea, where the
-  few retrievals scattered far from the land values (water cells had a median of 13 retrievals,
-  against 407 over land). The monthly series leaves out the same cells. Compared with an earlier
-  run without the mask, the monthly means changed by -1.6 to +6.3 ppb.
+  retrievals over the three years, a quarter of the median cell's 369. Against the MODIS land/water
+  mask, 1,040 of them are at least 90% water, over the Caspian Sea, where the few retrievals
+  scattered far from the land values (water cells had a median of 13 retrievals, against 407 over
+  land). The monthly series leaves out the same cells. Compared with an earlier run without the
+  mask, the monthly means changed by -1.6 to +6.3 ppb.
+- **The hatched strip north of Balkanabat is the Great Balkhan range (Uly Balkan).** The 24 cells
+  at about 39.6-39.7°N, 54.6-55.2°E have a median SRTM elevation of 644 m, up to 1,283 m, and a
+  median of 7 valid retrievals over the three years, so 16 of them fall below the threshold.
+  Retrievals over steep terrain fail the surface-roughness criterion of the methane quality filter
+  (roughness below 80 m, in the settings SRON documented in 2022; see [References](#references)).
 - **The colour scale stops at ±20 ppb.** The arrow at the top of the colour bar marks cells beyond
   it, up to +52.2 ppb. No kept cell is below -20 ppb.
 - **The rise between years is not a trend estimate.** Each year has all 12 months, so the annual
@@ -86,6 +98,11 @@ for January 2023 to December 2025 over a 3° x 3° box (52.5-55.5°E, 37.5-40.5�
    much data each month actually had. The script also prints each year's mean with the number of
    months behind it.
 
+A second script, [`src/sensitivity_checks.py`](src/sensitivity_checks.py), runs the same Earth
+Engine query and prints the checks quoted in this README: how the left-out cells relate to water,
+how the anomaly relates to SRTM elevation, the hatched strip, and a land-only version of the map,
+which it writes to `xch4_anomaly_land_only.png`.
+
 ## How to run it
 
 You need a Google Cloud project registered for Earth Engine (free for noncommercial use, see
@@ -101,6 +118,7 @@ pip install -r requirements.txt
 earthengine authenticate           # once per machine; opens a browser
 export EE_PROJECT=your-project-id  # PowerShell: $env:EE_PROJECT = "your-project-id"
 python src/explore_xch4.py         # writes the two figures and the CSV to outputs/
+python src/sensitivity_checks.py   # prints the checks quoted in this README, writes the land-only map
 
 pytest                             # unit tests, no Earth Engine needed
 ruff check . && ruff format --check .
@@ -132,6 +150,8 @@ docker run --rm \
 [`tests/test_logic.py`](tests/test_logic.py) covers the parts that don't need Earth Engine: the month
 list, the anomaly maths, the retrieval-count mask, the monthly series over the kept cells
 (including months with no data), the annual summary, and the two plotting functions.
+[`tests/test_checks.py`](tests/test_checks.py) covers the grid helpers behind the sensitivity
+checks: block averaging, cell centres, distance to water and the correlations.
 
 [GitHub Actions](.github/workflows/ci.yml) runs on every push and pull request. It installs the
 requirements, runs `ruff check`, `ruff format --check` and `pytest`, then builds the Docker image and
@@ -147,6 +167,16 @@ runs the tests inside it. CI makes no Earth Engine calls and holds no credential
   [Copernicus Sentinel Data Terms and Conditions](https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice),
   which allow reproduction, distribution and modification with attribution. The figures and CSV in
   `outputs/` contain modified Copernicus Sentinel data 2023-2025.
+- **SRTM elevation**, 30 m
+  [`USGS/SRTMGL1_003`](https://developers.google.com/earth-engine/datasets/catalog/USGS_SRTMGL1_003)
+  from NASA/USGS/JPL-Caltech ([Farr et al., 2007](https://doi.org/10.1029/2005RG000183)), used
+  only by the sensitivity checks. Under the [JPL Image Use Policy](https://www.jpl.nasa.gov/imagepolicy/)
+  it may be used for any purpose without prior permission.
+- **MODIS land/water mask**, MOD44W version 6 for 2015, 250 m
+  [`MODIS/006/MOD44W`](https://developers.google.com/earth-engine/datasets/catalog/MODIS_006_MOD44W)
+  from NASA LP DAAC ([doi:10.5067/MODIS/MOD44W.006](https://doi.org/10.5067/MODIS/MOD44W.006)),
+  used only by the sensitivity checks. LP DAAC data have no restrictions on use, sale or
+  redistribution.
 
 ## Limitations
 
@@ -182,8 +212,13 @@ shortwave infrared, so most of those retrievals are filtered out. Since November
 also includes sun-glint observations over the sea, and not all inland-water pixels are filtered, so
 the Caspian part of the box has a few retrievals rather than none. That is why the script leaves out
 cells with fewer than 25% of the median cell's retrievals. Coastal cells that mix land and water are
-kept when they have enough retrievals, so some of this noise may remain along the coast. Cloudy
-months have fewer retrievals everywhere, as the bars under the monthly chart show.
+kept when they have enough retrievals, so some of this noise may remain along the coast. A
+land-only check keeps the band, though: recomputing the map over cells that are at least 90% land
+([land-only map](outputs/xch4_anomaly_land_only.png)) leaves 2,225 of the 2,500 kept cells, and
+the maximum is +53.6 ppb, in the same cell as the +52.2 ppb maximum of the full map. 198 cells stay
+above +20 ppb, against 297 in the full map, so about a third of the strongest cells were partly
+water. Cloudy months have fewer retrievals everywhere, as the bars under the monthly chart
+show.
 
 **Surface albedo and aerosols bias the retrieval.** Surface brightness biases the retrievals that
 pass the filter: the uncorrected XCH4 reads too low over dark surfaces and too high over bright
@@ -213,6 +248,11 @@ TROPOMI processor versions (2.4.0 to 2.9.1), so small steps between versions can
   (2021). Methane retrieved from TROPOMI: improvement of the data product and validation of the
   first 2 years of measurements. *Atmospheric Measurement Techniques*, 14(1), 665-684.
   [doi:10.5194/amt-14-665-2021](https://doi.org/10.5194/amt-14-665-2021)
+- Lorente, A., Borsdorff, T., Landgraf, J. and the SRON L2 team (2022). *SRON RemoTeC-S5P
+  scientific XCH4 data product: Product User Guide*, issue 0.3, 10 January 2022. SRON Netherlands
+  Institute for Space Research.
+  [PDF](https://ftp.sron.nl/open-access-data-2/TROPOMI/tropomi/ch4/SRON_CH4_product_Jan2022.pdf)
+  (section 2.2 lists the filter criteria, including surface roughness below 80 m)
 
 ## Licence
 

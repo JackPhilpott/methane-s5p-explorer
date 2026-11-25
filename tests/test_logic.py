@@ -17,8 +17,8 @@ from explore_xch4 import (
 
 
 def frame(rows):
-    """A monthly dataframe like the one monthly_series returns: (month, xch4_ppb, obs_per_pixel)."""
-    return pd.DataFrame(rows, columns=["month", "xch4_ppb", "obs_per_pixel"])
+    """A monthly dataframe like the one monthly_series returns: (month, xch4_ppb, obs_per_cell)."""
+    return pd.DataFrame(rows, columns=["month", "xch4_ppb", "obs_per_cell"])
 
 
 # --- month_starts -----------------------------------------------------------------------
@@ -111,10 +111,10 @@ def test_monthly_series_averages_only_the_kept_cells():
     means = [[[1900.0, 1910.0], [1700.0, np.nan]]]  # the 1700 artefact sits in the dropped cell
     counts = [[[10, 12], [1, 0]]]
     df = monthly_series(["2023-01-01"], means, counts, KEEP)
-    assert list(df.columns) == ["month", "xch4_ppb", "obs_per_pixel"]
+    assert list(df.columns) == ["month", "xch4_ppb", "obs_per_cell"]
     assert df.loc[0, "month"] == "2023-01"
     assert df.loc[0, "xch4_ppb"] == 1905.0
-    assert df.loc[0, "obs_per_pixel"] == round((10 + 12 + 0) / 3, 2)
+    assert df.loc[0, "obs_per_cell"] == round((10 + 12 + 0) / 3, 2)
 
 
 def test_monthly_series_keeps_months_without_data_as_gaps():
@@ -123,7 +123,7 @@ def test_monthly_series_keeps_months_without_data_as_gaps():
     df = monthly_series(["2023-01-01", "2023-02-01"], means, counts, KEEP)
     assert df["month"].tolist() == ["2023-01", "2023-02"]
     assert pd.isna(df.loc[1, "xch4_ppb"])
-    assert df.loc[1, "obs_per_pixel"] == 0
+    assert df.loc[1, "obs_per_cell"] == 0
 
 
 def test_monthly_series_rounds_values():
@@ -131,7 +131,7 @@ def test_monthly_series_rounds_values():
     counts = [[[10, 11], [0, 12]]]
     df = monthly_series(["2023-01-01"], means, counts, KEEP)
     assert df.loc[0, "xch4_ppb"] == 1920.12
-    assert df.loc[0, "obs_per_pixel"] == 11.0
+    assert df.loc[0, "obs_per_cell"] == 11.0
 
 
 def test_monthly_series_needs_one_grid_per_month():

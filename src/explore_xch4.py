@@ -85,10 +85,10 @@ def monthly_series(months: list[str], means, counts, keep) -> pd.DataFrame:
             {
                 "month": month[:7],
                 "xch4_ppb": round(float(values.mean()), 2) if values.size else np.nan,
-                "obs_per_pixel": round(float(count[keep].mean()), 2),
+                "obs_per_cell": round(float(count[keep].mean()), 2),
             }
         )
-    return pd.DataFrame(rows, columns=["month", "xch4_ppb", "obs_per_pixel"])
+    return pd.DataFrame(rows, columns=["month", "xch4_ppb", "obs_per_cell"])
 
 
 def annual_summary(df: pd.DataFrame) -> pd.DataFrame:
@@ -111,7 +111,7 @@ def _style(ax) -> None:
 
 
 def plot_monthly(df: pd.DataFrame, path: Path) -> None:
-    """Monthly regional mean XCH4, with the number of valid retrievals per pixel below it."""
+    """Monthly regional mean XCH4, with the number of valid retrievals per cell below it."""
     months = pd.to_datetime(df["month"])
     fig = Figure(figsize=(9, 5.5), facecolor=SURFACE, layout="constrained")
     top, bottom = fig.subplots(2, 1, sharex=True, height_ratios=[3, 1])
@@ -128,35 +128,30 @@ def plot_monthly(df: pd.DataFrame, path: Path) -> None:
         markeredgewidth=1.5,
     )
     median = np.nanmedian(df["xch4_ppb"])
-    top.axhline(median, color=MUTED, linewidth=1)
-    top.annotate(
-        f"median {median:.0f} ppb",
-        (months.iloc[0], median),
-        xytext=(0, 5),
-        textcoords="offset points",
-        color=MUTED,
-        fontsize=9,
-    )
+    top.axhline(median, color=MUTED, linewidth=1, label=f"median of monthly means, {median:.0f} ppb")
+    top.legend(loc="upper left", frameon=False, fontsize=9, labelcolor=MUTED)
     top.set_ylabel("XCH4 (ppb)", color=MUTED)
     top.set_title(
         "Monthly mean XCH4 over western Turkmenistan, Sentinel-5P TROPOMI", loc="left", color=INK, fontsize=12
     )
 
     _style(bottom)
-    bottom.bar(months, df["obs_per_pixel"], width=20, color="#9ec5f4")
-    bottom.set_ylabel("Valid retrievals\nper pixel", color=MUTED)
+    bottom.bar(months, df["obs_per_cell"], width=20, color="#9ec5f4")
+    bottom.set_ylabel("Valid retrievals\nper cell", color=MUTED)
     bottom.yaxis.set_major_locator(MaxNLocator(nbins=3, integer=True))
 
     fig.savefig(path, dpi=150)
 
 
-def plot_anomaly(grid: np.ndarray, bbox: tuple, path: Path, places: dict | None = None) -> None:
-    """Map of the XCH4 anomaly grid (ppb, NaN where there is no data) over bbox."""
+def plot_anomaly(
+    grid: np.ndarray, bbox: tuple, path: Path, places: dict | None = None, hatched: str = "no or sparse data"
+) -> None:
+    """Map of the XCH4 anomaly grid (ppb, NaN where left out) over bbox; hatched says what NaN means."""
     west, south, east, north = bbox
     fig = Figure(figsize=(7, 6.2), facecolor=SURFACE, layout="constrained")
     ax = fig.subplots()
     ax.set_facecolor(SURFACE)
-    # Hatching shows through wherever the grid is NaN: no valid retrievals
+    # Hatching shows through wherever the grid is NaN
     ax.add_patch(
         Rectangle(
             (west, south),
@@ -195,9 +190,7 @@ def plot_anomaly(grid: np.ndarray, bbox: tuple, path: Path, places: dict | None 
     for spine in ax.spines.values():
         spine.set_color("#c3c2b7")
     period = f"{START[:7]} to {month_starts(START, END)[-1][:7]}"  # END is exclusive
-    ax.set_title(
-        f"Mean XCH4 anomaly, {period} (hatched = no or sparse data)", loc="left", color=INK, fontsize=11
-    )
+    ax.set_title(f"Mean XCH4 anomaly, {period} (hatched = {hatched})", loc="left", color=INK, fontsize=11)
     fig.savefig(path, dpi=150)
 
 
@@ -214,7 +207,7 @@ def _mean_and_count(col: ee.ImageCollection, suffix: str = "") -> ee.Image:
     return mean.addBands(count)
 
 
-def _compute_grid(image: ee.Image, bbox: tuple, step: float) -> np.ndarray:
+def compute_grid(image: ee.Image, bbox: tuple, step: float) -> np.ndarray:
     """Sample an image onto a regular lon/lat grid over bbox, as a structured array of bands."""
     west, south, east, north = bbox
     grid = {
@@ -240,7 +233,7 @@ def _no_data_to_nan(values: np.ndarray) -> np.ndarray:
 
 def fetch_grids(col: ee.ImageCollection, bbox: tuple, step: float) -> tuple[np.ndarray, np.ndarray]:
     """Mean XCH4 and the number of valid retrievals over the whole collection, on the map grid."""
-    pixels = _compute_grid(_mean_and_count(col), bbox, step)
+    pixels = compute_grid(_mean_and_count(col), bbox, step)
     return _no_data_to_nan(pixels["mean"]), pixels["count"].astype(float)
 
 
@@ -252,7 +245,7 @@ def fetch_monthly_grids(
     for i, m in enumerate(months):
         start = ee.Date(m)
         bands.append(_mean_and_count(col.filterDate(start, start.advance(1, "month")), f"_{i}"))
-    pixels = _compute_grid(ee.Image.cat(bands), bbox, step)  # one request for every month
+    pixels = compute_grid(ee.Image.cat(bands), bbox, step)  # one request for every month
     means = np.stack([_no_data_to_nan(pixels[f"mean_{i}"]) for i in range(len(months))])
     counts = np.stack([pixels[f"count_{i}"].astype(float) for i in range(len(months))])
     return means, counts
