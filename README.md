@@ -13,9 +13,36 @@ The script writes two figures and a CSV to `outputs/`: a map of where the three-
 sits above or below the regional median, a chart of the monthly regional mean, and the monthly
 values behind that chart.
 
-**Status:** First full Earth Engine run and figures coming shortly.
-
 It is an exploration, not an emissions analysis. The [Limitations](#limitations) section explains why.
+
+## What the first run shows
+
+These come from one run of the script on 25 November 2026, covering January 2023 to December 2025.
+
+![Map of the 2023-2025 mean XCH4 over western Turkmenistan, as the difference from the regional median](outputs/xch4_anomaly.png)
+
+![Monthly regional mean XCH4 for 2023-2025, with the number of valid retrievals per pixel](outputs/xch4_monthly.png)
+
+*Contains modified Copernicus Sentinel data 2023-2025.*
+
+The highest three-year mean XCH4 lies in a band along the Caspian coastal plain, from south-east of
+Turkmenbashi to the southern edge of the box, with its core more than 20 ppb above the regional
+median. That is where Irakulis-Loitxate et al. (2022) also found the strongest TROPOMI
+enhancements. The monthly regional mean ranged from 1907.8 ppb (February 2023) to 1965.4 ppb
+(August 2025), and the annual mean rose from 1921.9 ppb in 2023 to 1939.1 ppb in 2024 and
+1946.3 ppb in 2025, with highs each year in late summer and autumn.
+
+Reading the figures:
+
+- **No emission estimates and no attribution.** The map shows where the methane column is higher
+  than the regional median. It does not say how much methane is emitted, or by which facility.
+- **The patchy blue cells over the Caspian Sea are not a methane low.** A separate check against
+  the MODIS land/water mask found that water cells had a median of 13 valid retrievals over the
+  three years, against 407 over land, so their means rest on a few noisy retrievals. Leaving them
+  out moved the regional median by 0.4 ppb and the monthly means by -3.4 to +6.6 ppb.
+- **The colour scale stops at ±20 ppb.** The arrows on the colour bar mark cells beyond it.
+- **The rise between years is not a trend estimate.** It mixes the global increase in methane, the
+  seasonal cycle and changes in which pixels had data each month (see [Limitations](#limitations)).
 
 ## What TROPOMI XCH4 is
 
@@ -46,8 +73,6 @@ for January 2023 to December 2025 over a 3° x 3° box (52.5-55.5°E, 37.5-40.5�
 2. **Monthly series** (`xch4_monthly.csv` and the chart `xch4_monthly.png`). For each month, takes
    the mean XCH4 over the box and the mean number of valid retrievals per pixel, which shows how
    much data each month actually had.
-
-<!-- FIGURES -->
 
 ## How to run it
 
@@ -108,8 +133,8 @@ runs the tests inside it. CI makes no Earth Engine calls and holds no credential
   it through the Earth Engine API when it runs, so there is nothing to download in advance.
 - **Licence:** free, full and open access under the
   [Copernicus Sentinel Data Terms and Conditions](https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice),
-  which allow reproduction, distribution and modification with attribution. The figures and CSV the
-  script writes contain modified Copernicus Sentinel data 2023-2025.
+  which allow reproduction, distribution and modification with attribution. The figures and CSV in
+  `outputs/` contain modified Copernicus Sentinel data 2023-2025.
 
 ## Limitations
 
@@ -147,7 +172,8 @@ as a mass balance or an atmospheric inversion, none of which this repo attempts.
 
 **The monthly series mixes several signals.** The regional mean combines the global upward trend in
 methane, the seasonal cycle, and changes in which parts of the box had valid data that month. Months
-with few retrievals are not like-for-like with well-sampled months.
+with few retrievals are not like-for-like with well-sampled months. The three years also span five
+TROPOMI processor versions (2.4.0 to 2.9.1), so small steps between versions can't be ruled out.
 
 ## References
 
