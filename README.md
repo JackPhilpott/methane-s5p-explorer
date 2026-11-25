@@ -37,11 +37,12 @@ from 1908.4 ppb (February 2023) to 1968.1 ppb (August 2025), and the annual mean
 months in each year, rose from 1922.9 ppb in 2023 to 1939.9 ppb in 2024 and 1946.5 ppb in 2025.
 
 The anomaly falls with elevation across the 2,500 kept cells (SRTM; Spearman ρ = -0.81, Pearson
-r = -0.61), which mixes the shorter air column over high ground with the fact that the enhanced
-coastal plain is also the lowest ground. Comparing low land cells only, those below 100 m within
-50 km of the sea have a median anomaly of +10.6 ppb (median elevation -11 m), against -0.3 ppb for
-those below 100 m further inland (median elevation 31 m), so elevation alone does not explain the
-band.
+r = -0.61). Part of that is a column effect: over high ground there is less tropospheric air above
+the surface, so stratospheric air, which holds less methane, makes up a larger share of the column
+and lowers XCH4. Part is that the enhanced coastal plain is also the lowest ground. Comparing low
+land cells only, those below 100 m within 50 km of the sea have a median anomaly of +10.6 ppb
+(median elevation -11 m), against -0.3 ppb for those below 100 m further inland (median elevation
+31 m), so elevation alone does not explain the band.
 
 Reading the figures:
 
@@ -57,8 +58,11 @@ Reading the figures:
 - **The hatched strip north of Balkanabat is the Great Balkhan range (Uly Balkan).** The 24 cells
   at about 39.6-39.7°N, 54.6-55.2°E have a median SRTM elevation of 644 m, up to 1,283 m, and a
   median of 7 valid retrievals over the three years, so 16 of them fall below the threshold.
-  Retrievals over steep terrain fail the surface-roughness criterion of the methane quality filter
-  (roughness below 80 m, in the settings SRON documented in 2022; see [References](#references)).
+  Rough terrain fails the methane quality filter: the operational Product Readme for processor
+  version 2.6.0 (used here from November 2023 to September 2024) sets qa_value to 0.4 for terrain
+  roughness above 80, and to 0 for terrain roughness above 100 m, while Earth Engine keeps only
+  qa_value 0.5 or more (see [References](#references)). Other processor versions in the period may
+  differ in detail.
 - **The colour scale stops at ±20 ppb.** The arrow at the top of the colour bar marks cells beyond
   it, up to +52.2 ppb. No kept cell is below -20 ppb.
 - **The rise between years is not a trend estimate.** Each year has all 12 months, so the annual
@@ -194,8 +198,9 @@ attribute plumes to facilities. This repo only does the first, coarse step, and 
 source attribution.** The repo does not estimate emission rates, and it does not attribute any
 enhancement to a field, facility or operator. A cell above the median may be near a source, but it
 can also reflect wind carrying methane in or out, retrieval artefacts, or the choice of box.
-Topography matters too. Over high ground the air column is shorter, so the methane-poor
-stratosphere makes up more of it and XCH4 reads lower. Turning enhancements into emission rates
+Topography matters too. Over high ground there is less tropospheric air above the surface, so
+stratospheric air, which holds less methane, makes up a larger share of the column and XCH4 reads
+lower. Turning enhancements into emission rates
 (tonnes per hour) needs wind data and a quantification method such as a mass balance or an
 atmospheric inversion. Attributing them to sources needs the high-resolution imagery described
 above. This repo attempts neither.
@@ -244,15 +249,15 @@ TROPOMI processor versions (2.4.0 to 2.9.1), so small steps between versions can
   Satellites detect abatable super-emissions in one of the world's largest methane hotspot regions.
   *Environmental Science & Technology*, 56(4), 2143-2152.
   [doi:10.1021/acs.est.1c04873](https://doi.org/10.1021/acs.est.1c04873)
+- Landgraf, J., Lorente, A., Langerock, B. and Sha, M. K. (2023). *S5P MPC Product Readme
+  Methane V02.06.00*, S5P-MPC-SRON-PRF-CH4, issue 2.5, 29 November 2023. ESA/Copernicus.
+  [PDF](https://sentinels.copernicus.eu/documents/d/sentinel/s5p-mpc-sron-prf-ch4_v02-06-00_2-5_20231129_signed)
+  (Table 3 defines qa_value for the operational product, including the terrain-roughness
+  thresholds)
 - Lorente, A., Borsdorff, T., Butz, A., Hasekamp, O., aan de Brugh, J., Schneider, A., et al.
   (2021). Methane retrieved from TROPOMI: improvement of the data product and validation of the
   first 2 years of measurements. *Atmospheric Measurement Techniques*, 14(1), 665-684.
   [doi:10.5194/amt-14-665-2021](https://doi.org/10.5194/amt-14-665-2021)
-- Lorente, A., Borsdorff, T., Landgraf, J. and the SRON L2 team (2022). *SRON RemoTeC-S5P
-  scientific XCH4 data product: Product User Guide*, issue 0.3, 10 January 2022. SRON Netherlands
-  Institute for Space Research.
-  [PDF](https://ftp.sron.nl/open-access-data-2/TROPOMI/tropomi/ch4/SRON_CH4_product_Jan2022.pdf)
-  (section 2.2 lists the filter criteria, including surface roughness below 80 m)
 
 ## Licence
 
