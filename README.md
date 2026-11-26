@@ -216,7 +216,10 @@ reflected sunlight. Clouds block the view, and dark surfaces such as water refle
 shortwave infrared, so most of those retrievals are filtered out. Since November 2021 the product
 also includes sun-glint observations over the sea, and not all inland-water pixels are filtered, so
 the Caspian part of the box has a few retrievals rather than none. That is why the script leaves out
-cells with fewer than 25% of the median cell's retrievals. Coastal cells that mix land and water are
+cells with fewer than 25% of the median cell's retrievals. The counts are taken on the 0.05° grid,
+where a retrieval that covers only part of a cell counts once, so they run somewhat higher than
+counts at the product's 0.01° resolution, most of all next to masked areas; the mask and the map
+are built from the same values, so the method is consistent. Coastal cells that mix land and water are
 kept when they have enough retrievals, so some of this noise may remain along the coast. A
 land-only check keeps the band, though: recomputing the map over cells that are at least 90% land
 ([land-only map](outputs/xch4_anomaly_land_only.png)) leaves 2,225 of the 2,500 kept cells, and
