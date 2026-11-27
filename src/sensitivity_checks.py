@@ -36,6 +36,15 @@ def block_mean(fine, factor: int) -> np.ndarray:
     return fine.reshape(rows, factor, cols, factor).mean(axis=(1, 3))
 
 
+def mostly_land(water_fraction, min_land: float = MIN_LAND_FRACTION) -> np.ndarray:
+    """Cells that are at least min_land land.
+
+    The land fraction is rounded first so that a cell that is exactly 90% land counts as land
+    (1 - 0.9 is slightly less than 0.1 in floating point).
+    """
+    return np.round(1 - np.asarray(water_fraction, dtype=float), 9) >= min_land
+
+
 def cell_centres(shape: tuple, bbox: tuple, step: float) -> tuple[np.ndarray, np.ndarray]:
     """Longitude and latitude grids of the cell centres of a north-up grid over bbox."""
     west, _, _, north = bbox
@@ -98,7 +107,7 @@ def main() -> None:
     elevation = x.compute_grid(ee.Image(ELEVATION).unmask(0).toDouble(), x.BBOX, x.GRID_STEP)["elevation"]
     water_fine = x.compute_grid(ee.Image(WATER).select("water_mask").unmask(0), x.BBOX, WATER_STEP)
     water = block_mean(water_fine["water_mask"], round(x.GRID_STEP / WATER_STEP))
-    land = water <= 1 - MIN_LAND_FRACTION
+    land = mostly_land(water)
     mostly_water = water >= MIN_LAND_FRACTION
     sparse = counts < threshold
     lon, lat = cell_centres(grid.shape, x.BBOX, x.GRID_STEP)

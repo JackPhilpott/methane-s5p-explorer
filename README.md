@@ -11,7 +11,7 @@ flares venting gas ([Irakulis-Loitxate et al., 2022](https://doi.org/10.1021/acs
 
 The script writes two figures and a CSV to `outputs/`: a map of the three-year mean XCH4 relative
 to the regional median, a chart of the monthly regional mean, and the monthly values behind that
-chart.
+chart. An [interactive version of the map](#interactive-map) is in [`docs/map.html`](docs/map.html).
 
 It is an exploration, not an emissions analysis. The [Limitations](#limitations) section explains why.
 
@@ -69,6 +69,17 @@ Reading the figures:
   means compare the same months, but they still mix the global increase in methane, the seasonal
   cycle and changes in which cells had data each month.
 
+### Interactive map
+
+[`docs/map.html`](docs/map.html) shows the same grid in a browser. Hover over or tap a cell to see
+its anomaly, number of valid retrievals and land fraction, switch between all kept cells and the
+land-only map, and hover over the monthly chart below it for each month's values. It is a single
+1.3 MB file with Leaflet, the data and the Natural Earth coastline and borders inlined, so it makes
+no network requests and works offline or in an iframe. GitHub shows its source rather than the
+page, so download it and open it in a browser.
+
+![Screenshot of the interactive map, with the cell of the +52.2 ppb maximum selected](docs/map.png)
+
 ## What TROPOMI XCH4 is
 
 [TROPOMI](https://sentinels.copernicus.eu/web/sentinel/missions/sentinel-5p) is the spectrometer on
@@ -107,6 +118,14 @@ Engine query and prints the checks quoted in this README: how the left-out cells
 how the anomaly relates to SRTM elevation, the hatched strip, and a land-only version of the map,
 which it writes to `xch4_anomaly_land_only.png`.
 
+Two more scripts make the interactive map. [`src/export_cells.py`](src/export_cells.py) runs the
+same query once more and writes `xch4_cells.csv`: for each cell, its mean XCH4, its anomaly on the
+full and the land-only map, its number of valid retrievals, its land fraction, and whether each
+map keeps it. [`src/build_map.py`](src/build_map.py) needs no Earth Engine. It turns that CSV and
+`xch4_monthly.csv` into `docs/map.html`, colouring the cells with the same scale and limits as the
+static map. On its first run it downloads Leaflet and the Natural Earth layers into `cache/` and
+checks them against pinned SHA-256 hashes.
+
 ## How to run it
 
 You need a Google Cloud project registered for Earth Engine (free for noncommercial use, see
@@ -123,6 +142,8 @@ earthengine authenticate           # once per machine; opens a browser
 export EE_PROJECT=your-project-id  # PowerShell: $env:EE_PROJECT = "your-project-id"
 python src/explore_xch4.py         # writes the two figures and the CSV to outputs/
 python src/sensitivity_checks.py   # prints the checks quoted in this README, writes the land-only map
+python src/export_cells.py         # writes outputs/xch4_cells.csv, the per-cell values behind the maps
+python src/build_map.py            # builds docs/map.html from the two CSVs, no Earth Engine needed
 
 pytest                             # unit tests, no Earth Engine needed
 ruff check . && ruff format --check .
@@ -155,11 +176,14 @@ docker run --rm \
 list, the anomaly maths, the retrieval-count mask, the monthly series over the kept cells
 (including months with no data), the annual summary, and the two plotting functions.
 [`tests/test_checks.py`](tests/test_checks.py) covers the grid helpers behind the sensitivity
-checks: block averaging, cell centres, distance to water and the correlations.
+checks: block averaging, the land test, cell centres, distance to water and the correlations.
+[`tests/test_map.py`](tests/test_map.py) covers the interactive map: the cell export table, the
+colour scale, the grid-to-GeoJSON conversion, the basemap clipping, and a check that the page
+template loads nothing from outside.
 
 [GitHub Actions](.github/workflows/ci.yml) runs on every push and pull request. It installs the
 requirements, runs `ruff check`, `ruff format --check` and `pytest`, then builds the Docker image and
-runs the tests inside it. CI makes no Earth Engine calls and holds no credentials.
+runs the tests inside it. CI makes no Earth Engine calls or downloads and holds no credentials.
 
 ## Data and licence
 
@@ -169,8 +193,8 @@ runs the tests inside it. CI makes no Earth Engine calls and holds no credential
   it through the Earth Engine API when it runs, so there is nothing to download in advance.
 - **Licence:** free, full and open access under the
   [Copernicus Sentinel Data Terms and Conditions](https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice),
-  which allow reproduction, distribution and modification with attribution. The figures and CSV in
-  `outputs/` contain modified Copernicus Sentinel data 2023-2025.
+  which allow reproduction, distribution and modification with attribution. The figures and CSVs in
+  `outputs/` and the interactive map in `docs/` contain modified Copernicus Sentinel data 2023-2025.
 - **SRTM elevation**, 30 m
   [`USGS/SRTMGL1_003`](https://developers.google.com/earth-engine/datasets/catalog/USGS_SRTMGL1_003)
   from NASA/USGS/JPL-Caltech ([Farr et al., 2007](https://doi.org/10.1029/2005RG000183)), used
@@ -179,8 +203,14 @@ runs the tests inside it. CI makes no Earth Engine calls and holds no credential
 - **MODIS land/water mask**, MOD44W version 6 for 2015, 250 m
   [`MODIS/006/MOD44W`](https://developers.google.com/earth-engine/datasets/catalog/MODIS_006_MOD44W)
   from NASA LP DAAC ([doi:10.5067/MODIS/MOD44W.006](https://doi.org/10.5067/MODIS/MOD44W.006)),
-  used only by the sensitivity checks. LP DAAC data have no restrictions on use, sale or
-  redistribution.
+  used by the sensitivity checks and for the land fraction in `xch4_cells.csv`. LP DAAC data have
+  no restrictions on use, sale or redistribution.
+- **Natural Earth** 10 m coastline and land boundary lines, version 5.1.2, from the
+  [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector) repository, used only as
+  the interactive map's basemap. [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
+  is in the public domain. Its borders are not an endorsement of any boundary.
+- **Leaflet** 1.9.4, the map library inlined into `docs/map.html` with its
+  [BSD 2-Clause licence](https://github.com/Leaflet/Leaflet/blob/main/LICENSE).
 
 ## Limitations
 
@@ -222,7 +252,7 @@ counts at the product's 0.01° resolution, most of all next to masked areas; the
 are built from the same values, so the method is consistent. Coastal cells that mix land and water are
 kept when they have enough retrievals, so some of this noise may remain along the coast. A
 land-only check keeps the band, though: recomputing the map over cells that are at least 90% land
-([land-only map](outputs/xch4_anomaly_land_only.png)) leaves 2,225 of the 2,500 kept cells, and
+([land-only map](outputs/xch4_anomaly_land_only.png)) leaves 2,227 of the 2,500 kept cells, and
 the maximum is +53.6 ppb, in the same cell as the +52.2 ppb maximum of the full map. 198 cells stay
 above +20 ppb, against 297 in the full map, so about a third of the strongest cells were partly
 water. Cloudy months have fewer retrievals everywhere, as the bars under the monthly chart

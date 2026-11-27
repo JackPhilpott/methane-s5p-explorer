@@ -3,7 +3,14 @@
 import numpy as np
 import pytest
 
-from sensitivity_checks import block_mean, cell_centres, correlations, distance_to_water_km, in_box
+from sensitivity_checks import (
+    block_mean,
+    cell_centres,
+    correlations,
+    distance_to_water_km,
+    in_box,
+    mostly_land,
+)
 
 BBOX = (52.5, 37.5, 55.5, 40.5)
 
@@ -11,6 +18,14 @@ BBOX = (52.5, 37.5, 55.5, 40.5)
 def test_block_mean_averages_each_block():
     fine = np.array([[1, 1, 0, 0], [1, 1, 0, 1], [0, 0, 1, 1], [0, 0, 1, 1]])
     np.testing.assert_allclose(block_mean(fine, 2), [[1.0, 0.25], [0.0, 1.0]])
+
+
+def test_mostly_land_counts_a_cell_that_is_exactly_90_percent_land():
+    water = block_mean(np.array([[1] * 10 + [0] * 90]).reshape(10, 10), 10)  # 10 of 100 samples are water
+    assert water[0, 0] == 0.1 and 1 - 0.9 < 0.1  # the floating-point trap the rounding avoids
+    assert mostly_land(water, 0.9)[0, 0]
+    assert not mostly_land([[0.11]], 0.9)[0, 0]
+    assert mostly_land([[0.0]], 0.9)[0, 0]
 
 
 def test_cell_centres_run_east_and_south_from_the_north_west_corner():

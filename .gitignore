@@ -20,3 +20,6 @@ credentials
 .idea/
 .DS_Store
 Thumbs.db
+
+# Downloads for build_map.py (Leaflet, Natural Earth)
+cache/
