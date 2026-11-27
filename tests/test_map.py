@@ -173,7 +173,9 @@ def test_render_replaces_in_one_pass_and_needs_every_value():
 
 def test_template_loads_nothing_from_outside():
     template = TEMPLATE.read_text(encoding="utf-8")
-    assert not re.search(r"<(script|link|img|iframe|source)\b[^>]*\b(src|href)=", template)
+    # Only data: URIs (the empty favicon) may appear where a browser would fetch something
+    assert not re.search(r"<(script|link|img|iframe|source)\b[^>]*\b(src|href)=(?![\"']?data:)", template)
+    assert re.search(r'<link rel="icon" href="data:,">', template)  # so no /favicon.ico request
     assert not re.search(r"@import|url\(\s*['\"]?https?:", template)
     assert set(re.findall(r"\{\{(\w+)\}\}", template)) == {
         "LEAFLET_LICENSE",

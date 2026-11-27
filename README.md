@@ -11,7 +11,8 @@ flares venting gas ([Irakulis-Loitxate et al., 2022](https://doi.org/10.1021/acs
 
 The script writes two figures and a CSV to `outputs/`: a map of the three-year mean XCH4 relative
 to the regional median, a chart of the monthly regional mean, and the monthly values behind that
-chart. An [interactive version of the map](#interactive-map) is in [`docs/map.html`](docs/map.html).
+chart. An [interactive version of the map](https://jackphilpott.github.io/methane-s5p-explorer/map.html)
+is published with GitHub Pages from [`docs/map.html`](docs/map.html).
 
 It is an exploration, not an emissions analysis. The [Limitations](#limitations) section explains why.
 
@@ -71,14 +72,15 @@ Reading the figures:
 
 ### Interactive map
 
-[`docs/map.html`](docs/map.html) shows the same grid in a browser. Hover over or tap a cell to see
-its anomaly, number of valid retrievals and land fraction, switch between all kept cells and the
-land-only map, and hover over the monthly chart below it for each month's values. It is a single
-1.3 MB file with Leaflet, the data and the Natural Earth coastline and borders inlined, so it makes
-no network requests and works offline or in an iframe. GitHub shows its source rather than the
-page, so download it and open it in a browser.
+The [interactive map](https://jackphilpott.github.io/methane-s5p-explorer/map.html) shows the same
+grid in a browser. Hover over or tap a cell to see its anomaly, number of valid retrievals and land
+fraction, switch between all kept cells and the land-only map, and hover over the monthly chart
+below it for each month's values. It is a single 1.3 MB file, [`docs/map.html`](docs/map.html),
+served by GitHub Pages from `docs/`. Leaflet, the data and the Natural Earth coastline and borders
+are inlined, so it makes no network requests and also works offline as a downloaded file or in an
+iframe.
 
-![Screenshot of the interactive map, with the cell of the +52.2 ppb maximum selected](docs/map.png)
+[![Screenshot of the interactive map, with the cell of the +52.2 ppb maximum selected](docs/map.png)](https://jackphilpott.github.io/methane-s5p-explorer/map.html)
 
 ## What TROPOMI XCH4 is
 
